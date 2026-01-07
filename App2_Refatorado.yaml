@@ -1,0 +1,576 @@
+App.StartScreen: |-
+  =scr_DetalheFlow
+
+App.OnStart: |-
+  =// ==========================================================
+  // 1. INICIALIZAÇÃO BÁSICA E VARIÁVEIS DE AMBIENTE (PADRÃO APP1)
+  // ==========================================================
+  Set(varload, true);;
+  Set(varMenuNavOn, false);;
+
+  // ==========================================================
+  // 2. DEFINIÇÃO DO USUÁRIO E TIPO DE SOLICITAÇÃO (LÓGICA APP2)
+  // ==========================================================
+  // Define o usuário para testes
+  Set(varUserInfo, {
+      Name: "Alexandre da Conceicao Barcellos",
+      Email: "acbarcellos@timbrasil.com.br",
+      Role: "OA"
+  });;
+
+  // Define o tipo de solicitação para este módulo
+  Set(varDefaultRequestType, {Value: "Atribuição de Chefia"});;
+
+  // ==========================================================
+  // 3. CARREGAMENTO DE COLEÇÕES (CACHES)
+  // ==========================================================
+  ClearCollect(colUO_Lookup, ShowColumns(oaUO, NomeUO, CodSAP, ID));;
+  ClearCollect(colCargos, oaCargo);;
+  ClearCollect(colOrganograma, oaOrganograma);;
+  ClearCollect(colGruposDeFuncao, oaGruposDeFuncao);;
+  ClearCollect(colModelosDeProcesso, oaModelosDeProcesso);;
+
+  // ==========================================================
+  // 4. LÓGICA DE CARREGAMENTO DO WORKFLOW (LÓGICA APP2 ADAPTADA)
+  // ==========================================================
+  Set(
+      varModeloWorkflow,
+      LookUp(
+          colModelosDeProcesso,
+          ProcessoGatilho.Value = varDefaultRequestType.Value &&
+          IniciadorPadrao.Value = Trim(varUserInfo.Role)
+      )
+  );;
+
+  If(
+      !IsBlank(varModeloWorkflow),
+      // Busca as etapas do processo
+      ClearCollect(
+          colEtapasDoProcesso,
+          Sort(
+              Filter(
+                  oaEtapasDoProcesso,
+                  ModeloDeProcesso.Value = varModeloWorkflow.NomeDoModelo
+              ),
+              Ordem,
+              SortOrder.Ascending
+          )
+      );;
+      // Transforma os dados para o componente visual de passos
+      ClearCollect(
+          colEtapasParaComponente,
+          ForAll(
+              colEtapasDoProcesso As Etapa,
+              {
+                  Id: Etapa.Ordem,
+                  StatusTitle: Etapa.NomeEtapa,
+                  StatusFlag: If(Etapa.Ordem = 1, 1, 4),
+                  IsCrrStage: (Etapa.Ordem = 1),
+                  Responsavel: If(
+                      Etapa.Ordem = 1 && Etapa.ResponsavelPadrao.Value = "Iniciador",
+                      {
+                          DisplayName: varUserInfo.Name,
+                          Email: varUserInfo.Email,
+                          Picture: Coalesce(
+                             UsuáriosdoOffice365.UserPhotoV2(varUserInfo.Email),
+                              SampleImage
+                          )
+                      },
+                      Blank()
+                  )
+              }
+          )
+      )
+  );;
+
+  // ==========================================================
+  // 5. CONSTRUÇÃO DO MENU DE NAVEGAÇÃO (PADRÃO)
+  // ==========================================================
+  ClearCollect(
+      colNavigationItems,
+      {
+          Id: "3",
+          Title: "Solicitações SAP/EC",
+          Icon: "https://upload.wikimedia.org/wikipedia/commons/5/59/SAP_2011_logo.svg",
+          Expanded: false,
+          Screen: Blank(),
+          Submenu: [
+              { Id: "3.1", Title: "Criação de UO", Var: "LAUNCH_APP_CRIACAO_UO" }
+          ]
+      },
+      {
+          Id: "4",
+          Title: "Em produção",
+          Icon: "data:image/svg+xml; utf-8, " & EncodeUrl("<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='#666666' viewBox='0 0 16 16'><path d='M1 0 0 1l2.2 3.081a1 1 0 0 0 .815.419h.07a1 1 0 0 1 .708.293l2.675 2.675-2.617 2.654A3.003 3.003 0 0 0 0 13a3 3 0 1 0 5.878-.851l2.654-2.617.968.968-.305.914a1 1 0 0 0 .242 1.023l3.27 3.27a.997.997 0 0 0 1.414 0l1.586-1.586a.997.997 0 0 0 0-1.414l-3.27-3.27a1 1 0 0 0-1.023-.242L10.5 9.5l-.96-.96 2.68-2.643A3.005 3.005 0 0 0 16 3q0-.405-.102-.777l-2.14 2.141L12 4l-.364-1.757L13.777.102a3 3 0 0 0-3.675 3.68L7.462 6.46 4.793 3.793a1 1 0 0 1-.293-.707v-.071a1 1 0 0 0-.419-.814zm9.646 10.646a.5.5 0 0 1 .708 0l2.914 2.915a.5.5 0 0 1-.707.707l-2.915-2.914a.5.5 0 0 1 0-.708M3 11l.471.242.529.026.287.445.445.287.026.529L5 13l-.242.471-.026.529-.445.287-.287.445-.529.026L3 15l-.471-.242L2 14.732l-.287-.445L1.268 14l-.026-.529L1 13l.242-.471.026-.529.445-.287.287-.445.529-.026z'/></svg>"),
+          Expanded: true, // Manter expandido para destacar a nova opção
+          Screen: Blank(),
+          Submenu: [
+              { Id: "4.1", Title: "Delimitação de UO", Var: "LAUNCH_APP_DELIMITACAO" },
+              { Id: "4.2", Title: "Alteração Centro de Custo", Var: "LAUNCH_APP_ALTERACAO_CC" },
+              { Id: "4.3", Title: "Atribuição de Chefia", Var: "LAUNCH_APP_ATRIBUICAO_CHEFIA" },
+              { Id: "4.4", Title: "Responsabilidade Org.", Var: "LAUNCH_APP_RESPONSABILIDADE" },
+              { Id: "4.5", Title: "Span of Control", Var: "LAUNCH_APP_SPAN" },
+              { Id: "4.6", Title: "Incremento de headcount", Var: "LAUNCH_APP_INCREMENTOHC" },
+              { Id: "4.7", Title: "Eficiências", Var: "LAUNCH_APP_EFICIENCIAHC" }
+          ]
+      },
+      {
+          Id: "5",
+          Title: "Reportar melhorias",
+          Icon: "data:image/svg+xml; utf-8, " & EncodeUrl("<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='#666666' viewBox='0 0 16 16'> <path d='M8 7.982C9.664 6.309 13.825 9.236 8 13 2.175 9.236 6.336 6.31 8 7.982'/> <path d='M3.75 0a1 1 0 0 0-.8.4L.1 4.2a.5.5 0 0 0-.1.3V15a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V4.5a.5.5 0 0 0-.1-.3L13.05.4a1 1 0 0 0-.8-.4zm0 1H7.5v3h-6zM8.5 4V1h3.75l2.25 3zM15 5v10H1V5z'/> </svg>"),
+          Expanded: false,
+          Screen: Blank()
+      }
+  );;
+
+  // ==========================================================
+  // 6. PREPARAÇÃO FINAL DA TELA
+  // ==========================================================
+  NewForm(Form_Solicitacao);;
+  Set(varload, false);;
+
+Screens:
+  - scr_DetalheFlow:
+      Properties:
+        LoadingSpinnerColor: =RGBA(56, 96, 178, 1)
+        OnVisible: |-
+          =// Inicializa o wizard na primeira etapa
+          Set(varCurrentWizardStep, 1);
+
+          // Limpa as variáveis de estado da tela para uma nova solicitação
+          UpdateContext({
+              varNomeOcupante: "",
+              varCargoOcupante: "",
+              varMatriculaOcupante: "",
+              varNomeUO: "",
+              varCentroDeCusto: "",
+              varPosicaoChefe: "",
+              varUOEncontrada: false,
+              varMensagemErroPosicao: ""
+          });
+          Set(varload, false);
+      Children:
+        - con_MainScreenContainer:
+            Control: GroupContainer@1.4.0
+            Properties:
+              Height: =Parent.Height
+              LayoutDirection: =LayoutDirection.Vertical
+              Width: =Parent.Width
+            Children:
+              - con_BodyContainer:
+                  Control: GroupContainer@1.4.0
+                  Properties:
+                    LayoutDirection: =LayoutDirection.Horizontal
+                    Width: =Parent.Width
+                    Height: =Parent.Height
+                  Children:
+                    - cmp_navegacaoesq_1:
+                        Control: CanvasComponent
+                        ComponentName: cmp_navegacaoesq
+                        Properties:
+                          Height: =App.Height
+                          LarguraBarraLateral: =If(varMenuNavOn, 250, 60)
+                          Width: =If(varMenuNavOn, 250, 60)
+                    - con_MainContentArea:
+                        Control: GroupContainer@1.4.0
+                        Variant: AutoLayout
+                        Properties:
+                          LayoutAlignItems: =LayoutAlignItems.Stretch
+                          LayoutDirection: =LayoutDirection.Vertical
+                          PaddingLeft: =20
+                          PaddingRight: =20
+                          PaddingTop: =15
+                          PaddingBottom: =15
+                        Children:
+                          - ctn_HeaderDetalhesFlow:
+                              Control: GroupContainer@1.4.0
+                              Properties:
+                                FillPortions: =0
+                                Height: =50
+                                LayoutAlignItems: =LayoutAlignItems.Center
+                                LayoutDirection: =LayoutDirection.Horizontal
+                              Children:
+                                - lbl_HeaderTitle:
+                                    Control: Label@2.5.1
+                                    Properties:
+                                      Align: =Align.Center
+                                      Color: =RGBA(0, 38, 217, 1)
+                                      FontWeight: =FontWeight.Bold
+                                      Size: =18
+                                      Text: =$"Org. Arch. Flow (Atribuição de Chefia)"
+                                      FillPortions: =1
+                          - cmp_Etapas_1:
+                              Control: CanvasComponent
+                              ComponentName: cmp_Etapas
+                              Properties:
+                                AlignInContainer: =AlignInContainer.Stretch
+                                Height: =100
+                                ItensDasEtapas: =colEtapasParaComponente
+                          - con_WizardArea:
+                              Control: GroupContainer@1.4.0
+                              Properties:
+                                LayoutDirection: =LayoutDirection.Vertical
+                                LayoutOverflowY: =LayoutOverflow.Scroll
+                              Children:
+                                - lbl_TituloEtapa1:
+                                    Control: Text@0.0.51
+                                    Properties:
+                                      Height: =50
+                                      Size: =16
+                                      Text: ="Etapa 1 de 4: Identificação do Cenário para a atribuição de chefia"
+                                      Visible: =varCurrentWizardStep = 1
+                                      Weight: ='TextCanvas.Weight'.Semibold
+                                - lbl_TituloEtapa2:
+                                    Control: Text@0.0.51
+                                    Properties:
+                                      Height: =50
+                                      Size: =16
+                                      Text: ="Etapa 2 de 4: Dados da Unidade Organizacional"
+                                      Visible: =varCurrentWizardStep = 2
+                                      Weight: ='TextCanvas.Weight'.Semibold
+                                - lbl_TituloEtapa3:
+                                    Control: Text@0.0.51
+                                    Properties:
+                                      Height: =50
+                                      Size: =16
+                                      Text: ="Etapa 3 de 4: Justificativa e Data de Vigência"
+                                      Visible: =varCurrentWizardStep = 3
+                                      Weight: ='TextCanvas.Weight'.Semibold
+                                - lbl_TituloEtapa4:
+                                    Control: Text@0.0.51
+                                    Properties:
+                                      Height: =50
+                                      Size: =16
+                                      Text: ="Etapa 4 de 4: Revisão Final da Solicitação"
+                                      Visible: =varCurrentWizardStep = 4
+                                      Weight: ='TextCanvas.Weight'.Semibold
+                                - Form_Solicitacao:
+                                    Control: Form@2.4.4
+                                    Properties:
+                                      DataSource: =oa_Solicitacoes
+                                      DefaultMode: =FormMode.New
+                                      BorderColor: =RGBA(0, 0, 0, 0)
+                                      OnSuccess: |-
+                                        =// ADAPTADO DO APP1: Lógica robusta de submissão
+                                        Set(varAguardarProcesso, true);
+                                        Set(varload, true);
+                                        Set(varItemRecemCriado, Self.LastSubmit);
+
+                                        // 1. Patch no item principal com status e resumo
+                                        With({ etapaAlvo: LookUp(colEtapasDoProcesso, Ordem = 2) },
+                                            Patch(oa_Solicitacoes, varItemRecemCriado, {
+                                                Status_Solicitacao: { Value: "Pendente Aprovação" },
+                                                OrdemEtapa: { Id: etapaAlvo.ID, Value: etapaAlvo.NomeEtapa },
+                                                NomeModeloWorkflow: varModeloWorkflow.NomeDoModelo,
+                                                Resumo: HtmlText_ResumoFinal.HtmlText // Pega o HTML da etapa 4
+                                            })
+                                        );
+
+                                        // 2. Salva a projeção das etapas filhas
+                                        ForAll(colEtapasParaComponente As Etapa,
+                                            Patch(oaEtapasParaComponente, Defaults(oaEtapasParaComponente), {
+                                                Título: varItemRecemCriado.Título & " - " & Etapa.StatusTitle,
+                                                IDoa_Solcitacao: varItemRecemCriado.ID,
+                                                Ordem_Etapa: Etapa.Id,
+                                                StatusTitle: Etapa.StatusTitle,
+                                                StatusFlag: Etapa.StatusFlag,
+                                                IsCrrStage: Etapa.IsCrrStage,
+                                                Responsavel: If(!IsBlank(Etapa.Responsavel.Email), {
+                                                        '@odata.type': "#Microsoft.Azure.Connectors.SharePoint.Integration.Api.SPUser",
+                                                        Claims: "i:0#.f|membership|" & Etapa.Responsavel.Email,
+                                                        DisplayName: Etapa.Responsavel.DisplayName,
+                                                        Email: Etapa.Responsavel.Email,
+                                                        Department: "", JobTitle: "", Picture: Etapa.Responsavel.Picture
+                                                    }, Blank())
+                                            })
+                                        );
+
+                                        // 3. ATENÇÃO: Chama o fluxo de aprovação correto para "Atribuição de Chefia"
+                                        Flow_Aprova_AtribuicaoChefia.Run(varItemRecemCriado.ID, varUserInfo.Email, varItemRecemCriado.UO_Alvo_ID_SAP);
+
+                                        // 4. Navega para tela de sucesso
+                                        Navigate(scr_Sucesso, ScreenTransition.Fade, { lastSubmittedItem: varItemRecemCriado });
+
+                                        // 5. Reseta o formulário
+                                        NewForm(Form_Solicitacao);
+                                        Set(varCurrentWizardStep, 1);
+                                        Set(varload, false);
+                                    Children:
+                                      // === DATACARDS OCULTOS (LÓGICA) ===
+                                      - Título_DataCard1:
+                                          Control: TypedDataCard@1.0.7
+                                          Properties:
+                                            DataField: ="Title"
+                                            Update: =RadioGroupCanvas2.Selected.Value & " - " & User().FullName & " - " & Text(Today(), "[$-pt-BR]dd/mm/yyyy")
+                                            Visible: =false
+                                      - Iniciador_DataCard1:
+                                          Control: TypedDataCard@1.0.7
+                                          Properties:
+                                            DataField: ="Iniciador"
+                                            Update: |
+                                              ={
+                                                  '@odata.type': "#Microsoft.Azure.Connectors.SharePoint.Integration.Api.SPUser",
+                                                  Claims: "i:0#.f|membership|" & varUserInfo.Email,
+                                                  DisplayName: varUserInfo.Name,
+                                                  Email: varUserInfo.Email,
+                                                  Department: "", JobTitle: "", Picture: ""
+                                              }
+                                            Visible: =false
+
+                                      // === ETAPA 1: CENÁRIO DA MUDANÇA ===
+                                      - TipoAtribuicaoChefia_DataCard2:
+                                          Control: TypedDataCard@1.0.7
+                                          Properties:
+                                            DataField: ="TipoAtribuicaoChefia"
+                                            Update: =RadioGroupCanvas2.Selected
+                                            Visible: =varCurrentWizardStep = 1
+                                            Width: =Parent.Width
+                                          Children:
+                                            - DataCardKey11:
+                                                Control: Label@2.5.1
+                                                Properties:
+                                                  Text: ="Selecione o cenário da mudança na chefia da posição:"
+                                                  Size: =14
+                                            - RadioGroupCanvas2:
+                                                Control: Radio@0.0.25
+                                                Properties:
+                                                  Items: =Choices([@oa_Solicitacoes].TipoAtribuicaoChefia)
+                                                  Layout: ='RadioGroupCanvas.Layout'.Horizontal
+                                                  Y: =DataCardKey11.Y + DataCardKey11.Height + 10
+
+                                      // === ETAPA 2: DADOS DA UO ===
+                                      - UO_Alvo_ID_SAP_DataCard1:
+                                          Control: TypedDataCard@1.0.7
+                                          Properties:
+                                            DataField: ="UO_Alvo_ID_SAP"
+                                            Required: =true
+                                            Update: =dtc_CodSAP.Text
+                                            Visible: =varCurrentWizardStep = 2
+                                            Width: =Parent.Width
+                                          Children:
+                                            - DataCardKey18:
+                                                Control: Label@2.5.1
+                                                Properties:
+                                                  Text: ="Código da UO"
+                                            - dtc_CodSAP:
+                                                Control: Classic/TextInput@2.3.2
+                                                Properties:
+                                                  Y: =DataCardKey18.Y + DataCardKey18.Height + 5
+                                                  Width: =150
+                                            - icn_BuscarUO:
+                                                Control: Classic/Icon@2.5.0
+                                                Properties:
+                                                  Icon: =Icon.Search
+                                                  X: =dtc_CodSAP.X + dtc_CodSAP.Width + 10
+                                                  Y: =dtc_CodSAP.Y
+                                                  Height: =dtc_CodSAP.Height
+                                                  OnSelect: |-
+                                                    =UpdateContext({ varload: true, varUOEncontrada: false });
+                                                    With({ flowResult: Flow_Detalhes_por_COD_UO.Run(dtc_CodSAP.Text) },
+                                                        If(!IsBlank(flowResult.nomeuo),
+                                                            UpdateContext({
+                                                                varNomeOcupante: flowResult.nomechefe,
+                                                                varNomeUO: flowResult.nomeuo,
+                                                                varCentroDeCusto: flowResult.centrodecusto,
+                                                                varCargoOcupante: flowResult.cargochefe,
+                                                                varMatriculaOcupante: flowResult.matriculaocupante,
+                                                                varPosicaoChefe: flowResult.posicaochefe,
+                                                                varUOEncontrada: true
+                                                            }),
+                                                            UpdateContext({ varMensagemErroPosicao: "Código SAP não encontrado.", varUOEncontrada: false })
+                                                        )
+                                                    );
+                                                    UpdateContext({ varload: false });
+                                      - dtc_PosicaoChefia: // Container para exibir os resultados da busca
+                                          Control: TypedDataCard@1.0.7
+                                          Variant: BlankCard
+                                          Properties:
+                                            Visible: =varCurrentWizardStep = 2 && varUOEncontrada
+                                            Width: =Parent.Width
+                                          Children:
+                                            - lbl_NomeUOResult:
+                                                Control: Label@2.5.1
+                                                Properties:
+                                                  Text: =$"Nome UO: {varNomeUO}"
+                                            - lbl_CCOcupanteResult:
+                                                Control: Label@2.5.1
+                                                Properties:
+                                                  Text: =$"Centro de Custo: {varCentroDeCusto}"
+                                                  Y: =lbl_NomeUOResult.Y + lbl_NomeUOResult.Height + 10
+                                            - lbl_PosicaoChefeResult:
+                                                Control: Label@2.5.1
+                                                Properties:
+                                                  Text: =$"Posição Chefe: {varPosicaoChefe}"
+                                                  Y: =lbl_CCOcupanteResult.Y + lbl_CCOcupanteResult.Height + 10
+                                            - lbl_NomeOcupanteResult:
+                                                Control: Label@2.5.1
+                                                Properties:
+                                                  Text: =$"Nome Ocupante: {varNomeOcupante}"
+                                                  Y: =lbl_PosicaoChefeResult.Y + lbl_PosicaoChefeResult.Height + 10
+                                            - lbl_MatriculaOcupanteResult:
+                                                Control: Label@2.5.1
+                                                Properties:
+                                                  Text: =$"Matrícula: {varMatriculaOcupante}"
+                                                  Y: =lbl_NomeOcupanteResult.Y + lbl_NomeOcupanteResult.Height + 10
+                                            - lbl_CargoOcupanteResult:
+                                                Control: Label@2.5.1
+                                                Properties:
+                                                  Text: =$"Cargo: {varCargoOcupante}"
+                                                  Y: =lbl_MatriculaOcupanteResult.Y + lbl_MatriculaOcupanteResult.Height + 10
+
+                                      // === ETAPA 3: JUSTIFICATIVA E DATA ===
+                                      - Justificativa_DataCard2:
+                                          Control: TypedDataCard@1.0.7
+                                          Properties:
+                                            DataField: ="Justificativa"
+                                            Required: =true
+                                            Update: =DataCardValue19.Text
+                                            Visible: =varCurrentWizardStep = 3
+                                          Children:
+                                            - DataCardKey19:
+                                                Control: Label@2.5.1
+                                                Properties:
+                                                  Text: ="Justificativa (Campo obrigatório)"
+                                            - DataCardValue19:
+                                                Control: Classic/TextInput@2.3.2
+                                                Properties:
+                                                  Mode: =TextMode.MultiLine
+                                                  Height: =150
+                                                  Y: =DataCardKey19.Y + DataCardKey19.Height + 5
+                                      - Data_Vigencia_DataCard1:
+                                          Control: TypedDataCard@1.0.7
+                                          Properties:
+                                            DataField: ="Data_Vigencia"
+                                            Required: =true
+                                            Update: =DataCardValue3.SelectedDate
+                                            Visible: =varCurrentWizardStep = 3
+                                          Children:
+                                            - DataCardKey3:
+                                                Control: Label@2.5.1
+                                                Properties:
+                                                  Text: ="Efetivo em:"
+                                            - DataCardValue3:
+                                                Control: Classic/DatePicker@2.6.0
+                                                Properties:
+                                                  Y: =DataCardKey3.Y + DataCardKey3.Height + 5
+
+                                      // === ETAPA 4: REVISÃO ===
+                                      - DataCard_Revisao:
+                                          Control: TypedDataCard@1.0.7
+                                          Variant: BlankCard
+                                          Properties:
+                                            Visible: =varCurrentWizardStep = 4
+                                            Width: =Parent.Width
+                                          Children:
+                                            - HtmlText_ResumoFinal:
+                                                Control: HtmlViewer@2.1.0
+                                                Properties:
+                                                  HtmlText: |-
+                                                    ="<h2>Resumo da Solicitação</h2>
+                                                    <p><strong>Tipo de Solicitação:</strong> Atribuição de Chefia</p>
+                                                    <p><strong>Cenário da Mudança:</strong> " & RadioGroupCanvas2.Selected.Value & "</p>
+                                                    <hr>
+                                                    <h3>Dados da Unidade Organizacional</h3>
+                                                    <p><strong>Código UO:</strong> " & dtc_CodSAP.Text & "</p>
+                                                    <p><strong>Nome UO:</strong> " & varNomeUO & "</p>
+                                                    <p><strong>Centro de Custo:</strong> " & varCentroDeCusto & "</p>
+                                                    <p><strong>Chefe Atual:</strong> " & varNomeOcupante & " (" & varCargoOcupante & ")</p>
+                                                    <hr>
+                                                    <h3>Justificativa</h3>
+                                                    <p><i>" & DataCardValue19.Text & "</i></p>
+                                                    <p><strong>Data de Vigência:</strong> " & Text(DataCardValue3.SelectedDate, "[$-pt-BR]dd/mm/yyyy") & "</p>"
+                          - ctn_BotoesSubmeter:
+                              Control: GroupContainer@1.4.0
+                              Properties:
+                                LayoutDirection: =LayoutDirection.Horizontal
+                                LayoutJustifyContent: =LayoutJustifyContent.SpaceBetween
+                                FillPortions: =0
+                                Height: =80
+                              Children:
+                                - btn_Voltar:
+                                    Control: Button@0.0.45
+                                    Properties:
+                                      Text: ="Voltar"
+                                      Icon: ="ArrowLeft"
+                                      Visible: =varCurrentWizardStep > 1
+                                      OnSelect: =Set(varCurrentWizardStep, varCurrentWizardStep - 1)
+                                - btn_LimparFormulario:
+                                    Control: Button@0.0.45
+                                    Properties:
+                                      Text: ="Limpar Formulário"
+                                      Appearance: ="Outline"
+                                      OnSelect: |-
+                                        =NewForm(Form_Solicitacao);
+                                        Set(varCurrentWizardStep, 1);
+                                        UpdateContext({ varNomeOcupante: "", varCargoOcupante: "", varMatriculaOcupante: "", varNomeUO: "", varCentroDeCusto: "", varPosicaoChefe: "", varUOEncontrada: false, varMensagemErroPosicao: "" });
+                                        Notify("Formulário limpo.");
+                                - btn_Avancar:
+                                    Control: Button@0.0.45
+                                    Properties:
+                                      Text: ="Avançar"
+                                      Icon: ="ArrowRight"
+                                      Layout: ='ButtonCanvas.Layout'.IconAfter
+                                      Visible: =varCurrentWizardStep < 4
+                                      DisplayMode: |-
+                                        =Switch(varCurrentWizardStep,
+                                            1, If(!IsBlank(RadioGroupCanvas2.Selected), DisplayMode.Edit, DisplayMode.Disabled),
+                                            2, If(varUOEncontrada, DisplayMode.Edit, DisplayMode.Disabled),
+                                            3, If(!IsBlank(DataCardValue19.Text) && !IsBlank(DataCardValue3.SelectedDate), DisplayMode.Edit, DisplayMode.Disabled),
+                                            DisplayMode.Disabled
+                                        )
+                                      OnSelect: =Set(varCurrentWizardStep, varCurrentWizardStep + 1)
+                                - btn_SubmeterFinal:
+                                    Control: Button@0.0.45
+                                    Properties:
+                                      Text: ="Submeter Solicitação"
+                                      Icon: ="Save"
+                                      Visible: =varCurrentWizardStep = 4
+                                      DisplayMode: =If(Form_Solicitacao.Valid, DisplayMode.Edit, DisplayMode.Disabled)
+                                      OnSelect: =SubmitForm(Form_Solicitacao)
+        - cmp_loading_1:
+            Control: CanvasComponent
+            ComponentName: cmp_loading
+            Properties:
+              Height: =App.Height
+              Width: =App.Width
+              Visible: =varload
+  - scr_Sucesso:
+      Properties:
+        LoadingSpinnerColor: =RGBA(56, 96, 178, 1)
+      Children:
+        - ctn_CentroSucesso:
+            Control: GroupContainer@1.4.0
+            Properties:
+              Width: =600
+              Height: =400
+              LayoutDirection: =LayoutDirection.Vertical
+              LayoutAlignItems: =LayoutAlignItems.Center
+              LayoutJustifyContent: =LayoutJustifyContent.Center
+              X: =(Parent.Width - Self.Width) / 2
+              Y: =(Parent.Height - Self.Height) / 2
+            Children:
+              - TextCanvas1:
+                  Control: Text@0.0.51
+                  Properties:
+                    Text: ="Solicitação Enviada com Sucesso!"
+                    Size: =20
+                    Weight: ='TextCanvas.Weight'.Bold
+              - Icon1:
+                  Control: Classic/Icon@2.5.0
+                  Properties:
+                    Icon: =Icon.CheckBadge
+                    Color: =Color.Green
+                    Height: =100
+                    Width: =100
+              - lbl_ResumoSucesso:
+                  Control: Text@0.0.51
+                  Properties:
+                    Align: ='TextCanvas.Align'.Center
+                    Text: |-
+                      ="Sua solicitação '" & lastSubmittedItem.Título & "' (ID: " & lastSubmittedItem.ID & ") foi registrada e enviada para aprovação. Você já pode fechar esta aba."
+                    Size: =18
+              - btn_Concluido:
+                  Control: Button@0.0.45
+                  Properties:
+                    Text: ="Concluído"
+                    OnSelect: =RequestHide()
